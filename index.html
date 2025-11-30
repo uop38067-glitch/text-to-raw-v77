@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RawText - GitHub Ready Paste</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-blue': '#3B82F6',
+                        'primary-blue-dark': '#2563EB',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for aesthetics */
+        textarea::-webkit-scrollbar, #rawContent::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb, #rawContent::-webkit-scrollbar-thumb {
+            background-color: #3B82F6; /* Primary blue */
+            border-radius: 4px;
+        }
+        .dark textarea::-webkit-scrollbar-thumb, .dark #rawContent::-webkit-scrollbar-thumb {
+            background-color: #93C5FD; /* Lighter blue for dark mode */
+        }
+
+        /* Smooth transitions for theme switching */
+        .theme-transition {
+            transition: background-color 0.3s, color 0.3s;
+        }
+        
+        /* Utility for the toggle icon animation */
+        .toggle-icon {
+            transition: transform 0.3s;
+        }
+
+        /* Style for the dedicated raw view mode (when accessing the raw endpoint) */
+        .raw-mode-body {
+            background-color: #000 !important; /* Black background for raw text */
+            color: #fff !important; /* White text */
+            padding: 0 !important;
+            margin: 0 !important;
+            min-height: 100vh;
+        }
+        .raw-mode-content {
+            white-space: pre;
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.2;
+            padding: 10px;
+        }
+    </style>
+</head>
+<body class="theme-transition min-h-screen p-4 flex flex-col items-center bg-gray-100 dark:bg-gray-900 font-sans text-gray-800 dark:text-gray-100">
+
+    <div id="fullAppUI">
+        <header class="w-full max-w-4xl flex justify-between items-center py-4 mb-8">
+            <h1 class="text-3xl font-extrabold tracking-tight text-primary-blue dark:text-primary-blue-dark">Raw Data Endpoint Generator</h1>
+            
+            <!-- Theme Toggle Button -->
+            <button id="themeToggle" class="p-3 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-yellow-400 shadow-md hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary-blue dark:focus:ring-yellow-400 theme-transition">
+                <!-- Sun Icon (Light Mode) -->
+                <svg id="sunIcon" class="w-6 h-6 toggle-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                </svg>
+                <!-- Moon Icon (Dark Mode) -->
+                <svg id="moonIcon" class="w-6 h-6 toggle-icon hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                </svg>
+            </button>
+        </header>
+
+        <main id="appContainer" class="w-full max-w-4xl p-6 rounded-2xl shadow-2xl theme-transition bg-white dark:bg-gray-800">
+            
+            <!-- === 1. Paste Input Form View === -->
+            <div id="inputView" class="space-y-6 hidden">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-700 dark:text-gray-200">Paste Your Content (Generates URL)</h2>
+                
+                <textarea id="pasteInput" 
+                          rows="15" 
+                          placeholder="Paste your content, data, or code here..."
+                          class="w-full p-4 border border-gray-300 dark:border-gray-700 rounded-lg focus:ring-primary-blue focus:border-primary-blue dark:bg-gray-700 dark:text-gray-100 theme-transition text-lg resize-y">
+-- Data Example (Paste your actual content here)
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+if player then
+    player.Character.Humanoid.WalkSpeed = 50
+    print("WalkSpeed updated to 50!")
+else
+    warn("LocalPlayer not found.")
+end</textarea>
+
+                <div id="messageBox" class="p-3 hidden rounded-lg text-sm font-medium transition-all duration-300"></div>
+
+                <div class="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
+                    <button onclick="generateRaw()"
+                            class="flex-1 py-3 px-6 rounded-xl text-white font-bold tracking-wider bg-primary-blue hover:bg-primary-blue-dark shadow-lg shadow-blue-500/50 dark:shadow-blue-700/50 transition duration-150 ease-in-out transform hover:scale-[1.02] focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800">
+                        GENERATE URL
+                    </button>
+                </div>
+            </div>
+
+            <!-- === 2. Paste Info/Viewer View === -->
+            <div id="rawView" class="hidden">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-700 dark:text-gray-200">Your Content URL (Stateless & Client-Processed)</h2>
+                
+                <!-- SECURITY LAYER NOTICE -->
+                <div class="p-4 mb-6 rounded-xl bg-green-100 dark:bg-green-900 border border-green-400 dark:border-green-600">
+                    <h3 class="text-lg font-bold text-green-700 dark:text-green-300 mb-2">Stateless Security Notice</h3>
+                    <p class="text-sm text-green-700 dark:text-green-400">
+                        This generator uses a crucial **client-side security layer**: your content is Base64-encoded and stored entirely within the URL's hash segment (`#`). 
+                        <span class="font-semibold">Your data is never uploaded to or processed by any server.</span> The length of the URL is because it contains your actual content.
+                    </p>
+                </div>
+
+
+                <h3 class="text-xl font-bold mb-3 text-primary-blue dark:text-primary-blue-dark">Raw Data Endpoint URL (For Fetching)</h3>
+                <p class="mb-4 text-base text-gray-700 dark:text-gray-300">This link is designed for direct fetching by external applications. It retrieves your decoded content only.</p>
+                <div class="p-4 mb-6 rounded-xl bg-gray-50 dark:bg-gray-700 flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-4 border border-primary-blue dark:border-primary-blue-dark">
+                    <!-- Displays the raw endpoint URL -->
+                    <p class="flex-1 break-all text-sm font-mono text-primary-blue dark:text-blue-300" id="rawEndpointUrl">Loading...</p>
+                    <button onclick="copyToClipboard(document.getElementById('rawEndpointUrl').textContent, 'rawUrlCopyFeedback')"
+                            class="shrink-0 py-2 px-4 rounded-lg text-white font-medium bg-primary-blue hover:bg-primary-blue-dark transition duration-150 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-blue">
+                        Copy RAW URL
+                    </button>
+                </div>
+                
+                <!-- HIDING: CONTENT FETCH COMMAND (Unwrapped) -->
+                <div id="fetchContainer" class="hidden">
+                    <h3 class="text-lg font-medium mb-2 text-gray-600 dark:text-gray-300">Content Fetch Command (Unwrapped)</h3>
+                    <p class="mb-1 text-sm text-green-700 dark:text-green-400 font-medium">This command fetches the content. Execution requires wrapping the output in a compatible interpreter function (e.g., `loadstring` in Lua).</p>
+                    <div class="p-4 mb-6 rounded-xl bg-gray-50 dark:bg-gray-700 flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-4 border border-green-500 dark:border-green-600">
+                        <p class="flex-1 break-all text-sm font-mono text-green-700 dark:text-green-300" id="fetchCommand">Generating command...</p>
+                        <button onclick="copyToClipboard(document.getElementById('fetchCommand').textContent, 'fetchCopyFeedback')"
+                                class="shrink-0 py-2 px-4 rounded-lg text-white font-medium bg-green-500 hover:bg-green-600 transition duration-150 ease-in-out focus:outline-none focus:ring-2 focus:ring-green-400">
+                            Copy Command
+                        </button>
+                    </div>
+                </div>
+                <div id="fetchCopyFeedback" class="mt-4 text-sm text-green-500 font-medium transition duration-300 opacity-0 hidden"></div>
+
+                <!-- HIDING: Shareable URL (Browser View/Preview) -->
+                <div id="shareContainer" class="hidden">
+                    <h3 class="text-lg font-medium mb-2 text-gray-600 dark:text-gray-300">Shareable URL (Browser View/Preview)</h3>
+                    <div class="p-4 mb-6 rounded-xl bg-gray-50 dark:bg-gray-700 flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-4 border border-primary-blue dark:border-primary-blue-dark">
+                        <!-- Displays the full, persistent URL -->
+                        <p class="flex-1 break-all text-sm font-mono text-primary-blue dark:text-blue-300" id="shareUrl">Loading...</p>
+                        <button onclick="copyToClipboard(document.getElementById('shareUrl').textContent, 'urlCopyFeedback')"
+                                class="shrink-0 py-2 px-4 rounded-lg text-white font-medium bg-primary-blue hover:bg-primary-blue-dark transition duration-150 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-blue">
+                            Copy URL
+                        </button>
+                    </div>
+                </div>
+
+                <h3 class="text-lg font-medium mb-2 text-gray-600 dark:text-gray-300">Paste Content Preview (Decoded)</h3>
+                <pre id="rawContent" 
+                    class="w-full h-96 overflow-auto p-4 border border-gray-300 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-900 text-sm font-mono whitespace-pre-wrap break-words dark:text-gray-200">Loading paste content...</pre>
+
+                <div class="mt-6 flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
+                    <a href="#" 
+                       onclick="startNewPaste(event)"
+                       class="flex-1 text-center py-3 px-6 rounded-xl text-primary-blue font-bold tracking-wider border-2 border-primary-blue hover:bg-primary-blue hover:text-white dark:border-blue-400 dark:text-blue-400 dark:hover:bg-blue-400 dark:hover:text-gray-900 transition duration-150 ease-in-out transform hover:scale-[1.02] focus:outline-none focus:ring-4 focus:ring-primary-blue">
+                        New Paste
+                    </a>
+                </div>
+                
+                <!-- Feedback containers -->
+                <div id="urlCopyFeedback" class="mt-4 text-sm text-green-500 font-medium transition duration-300 opacity-0 hidden"></div>
+                <div id="rawUrlCopyFeedback" class="mt-4 text-sm text-green-500 font-medium transition duration-300 opacity-0"></div>
+                <div id="contentCopyFeedback" class="mt-4 text-sm text-green-500 font-medium transition duration-300 opacity-0 hidden"></div>
+            </div>
+
+        </main>
+    </div>
+    
+    <!-- === 3. Dedicated Raw Content Endpoint View === -->
+    <pre id="rawEndpoint" class="raw-mode-content hidden"></pre>
+
+
+    <script>
+        // --- Utility Functions ---
+
+        /** * Copies text to the clipboard and shows quick feedback on the UI.
+         */
+        window.copyToClipboard = function(textToCopy, feedbackElementId) {
+            const feedbackElement = document.getElementById(feedbackElementId);
+
+            try {
+                const tempTextArea = document.createElement('textarea');
+                tempTextArea.value = textToCopy;
+                document.body.appendChild(tempTextArea);
+                tempTextArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempTextArea);
+                
+                feedbackElement.textContent = 'Copied to clipboard!';
+                feedbackElement.classList.remove('opacity-0', 'hidden');
+                feedbackElement.classList.add('text-green-500');
+
+                setTimeout(() => {
+                    feedbackElement.classList.add('opacity-0');
+                    setTimeout(() => feedbackElement.classList.add('hidden'), 300);
+                }, 2000);
+
+            } catch (err) {
+                feedbackElement.textContent = 'Failed to copy!';
+                feedbackElement.classList.remove('opacity-0', 'hidden');
+                feedbackElement.classList.add('text-red-500');
+                console.error('Copy failed:', err);
+                
+                setTimeout(() => {
+                    feedbackElement.classList.add('opacity-0');
+                    setTimeout(() => feedbackElement.classList.add('hidden'), 300);
+                }, 2000);
+            }
+        }
+
+        /** Sets the theme based on localStorage preference or system preference. */
+        function setupTheme() {
+            const isDarkMode = localStorage.getItem('theme') === 'dark' || 
+                             (localStorage.getItem('theme') === null && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            
+            if (isDarkMode) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('sunIcon').classList.add('hidden');
+                document.getElementById('moonIcon').classList.remove('hidden');
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.getElementById('sunIcon').classList.remove('hidden');
+                document.getElementById('moonIcon').classList.add('hidden');
+            }
+        }
+
+        /** Toggles the theme between light and dark. */
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            
+            document.getElementById('sunIcon').classList.toggle('hidden', isDark);
+            document.getElementById('moonIcon').classList.toggle('hidden', !isDark);
+        }
+        
+        // --- Core Stateless Logic ---
+        
+        /** Handles the creation of a new paste, encoding content into the URL hash. */
+        window.generateRaw = function() {
+            const input = document.getElementById('pasteInput');
+            const content = input.value;
+
+            if (content.trim().length === 0) {
+                // Using a custom message box instead of alert()
+                const messageBox = document.getElementById('messageBox');
+                messageBox.textContent = 'Please enter some content to generate a URL.';
+                messageBox.classList.remove('hidden', 'bg-red-100', 'text-red-800');
+                messageBox.classList.add('bg-yellow-100', 'text-yellow-800');
+                setTimeout(() => messageBox.classList.add('hidden'), 3000);
+                return;
+            }
+
+            try {
+                // Base64 encode the content
+                const encodedContent = btoa(unescape(encodeURIComponent(content)));
+
+                // Construct the persistent shareable URL (Browser & Raw Endpoint)
+                const baseUrl = window.location.href.split('#')[0];
+                
+                // Full URL with the encoded content for preview (for internal JS loading only)
+                const persistentShareUrl = `${baseUrl}#data:${encodedContent}`;
+                
+                // Raw Endpoint URL, this is what the fetching mechanism will hit
+                const rawEndpointUrl = `${baseUrl}#raw:${encodedContent}`;
+                
+                // Full Fetch Command (for internal JS calculation only)
+                const fetchCommand = `game:HttpGet("${rawEndpointUrl}")`;
+
+                
+                // Update the UI to show the result
+                document.getElementById('shareUrl').textContent = persistentShareUrl;
+                document.getElementById('rawEndpointUrl').textContent = rawEndpointUrl;
+                document.getElementById('fetchCommand').textContent = fetchCommand;
+                document.getElementById('rawContent').textContent = content;
+
+                // Switch to the raw view
+                document.getElementById('inputView').classList.add('hidden');
+                document.getElementById('rawView').classList.remove('hidden');
+                
+                // Manually update the URL hash (uses the preview URL for browser consistency)
+                window.location.hash = `data:${encodedContent}`;
+
+            } catch (error) {
+                console.error("Error generating paste:", error);
+                const messageBox = document.getElementById('messageBox');
+                messageBox.textContent = "Failed to generate URL. The content might be too large or contain invalid characters.";
+                messageBox.classList.remove('hidden', 'bg-yellow-100', 'text-yellow-800');
+                messageBox.classList.add('bg-red-100', 'text-red-800');
+                setTimeout(() => messageBox.classList.add('hidden'), 5000);
+            }
+        }
+        
+        /** Displays content in the minimal raw endpoint view (hiding all UI). */
+        function showRawEndpoint(content) {
+            document.getElementById('fullAppUI').classList.add('hidden');
+            document.getElementById('rawEndpoint').classList.remove('hidden');
+            document.getElementById('rawEndpoint').textContent = content;
+            document.body.classList.add('raw-mode-body');
+            document.body.classList.remove('p-4', 'flex-col', 'items-center', 'bg-gray-100', 'dark:bg-gray-900');
+        }
+
+        /** Displays the full application UI. */
+        function showFullUI() {
+            document.getElementById('fullAppUI').classList.remove('hidden');
+            document.getElementById('rawEndpoint').classList.add('hidden');
+            document.body.classList.remove('raw-mode-body');
+            document.body.classList.add('p-4', 'flex-col', 'items-center', 'bg-gray-100', 'dark:bg-gray-900');
+            
+            // Show input view by default unless hash check says otherwise
+            document.getElementById('inputView').classList.remove('hidden');
+            document.getElementById('rawView').classList.add('hidden');
+        }
+
+        /** Helper function to decode content and update the UI. */
+        function loadContentAndDisplay(encodedContent, isRawEndpoint = false) {
+            try {
+                // Decode the content
+                const content = decodeURIComponent(escape(atob(encodedContent)));
+                
+                if (isRawEndpoint) {
+                    showRawEndpoint(content);
+                    return;
+                }
+
+                // Standard UI view
+                const baseUrl = window.location.href.split('#')[0];
+                const displayUrl = `${baseUrl}#data:${encodedContent}`;
+                const rawEndpointUrl = `${baseUrl}#raw:${encodedContent}`;
+                // Now generates only the game:HttpGet part
+                const fetchCommand = `game:HttpGet("${rawEndpointUrl}")`;
+
+
+                document.getElementById('shareUrl').textContent = displayUrl;
+                document.getElementById('rawEndpointUrl').textContent = rawEndpointUrl;
+                document.getElementById('fetchCommand').textContent = fetchCommand; 
+                document.getElementById('rawContent').textContent = content;
+                
+                document.getElementById('inputView').classList.add('hidden');
+                document.getElementById('rawView').classList.remove('hidden');
+
+            } catch (error) {
+                console.error("Error decoding paste:", error);
+                if (isRawEndpoint) {
+                     showRawEndpoint("Error: Invalid Base64 content in URL.");
+                } else {
+                    showFullUI(); 
+                    // Using a custom message box instead of alert()
+                    const messageBox = document.getElementById('messageBox');
+                    messageBox.textContent = "Failed to load paste from URL. Content might be corrupted.";
+                    messageBox.classList.remove('hidden', 'bg-yellow-100', 'text-yellow-800');
+                    messageBox.classList.add('bg-red-100', 'text-red-800');
+                    setTimeout(() => messageBox.classList.add('hidden'), 5000);
+                }
+                window.location.hash = ''; 
+            }
+        }
+
+        /**
+         * Clears the hash and resets the view to the input form.
+         */
+        window.startNewPaste = function(event) {
+            event.preventDefault(); 
+            window.location.hash = ''; 
+            document.getElementById('pasteInput').value = ''; 
+            showFullUI();
+        }
+
+
+        /** Checks the URL hash to see if we should display a raw paste or a preview. */
+        function checkUrlHash() {
+            const hash = window.location.hash.substring(1); // Remove the '#'
+            
+            // 1. Check for RAW ENDPOINT mode (e.g., #raw:base64content)
+            if (hash.startsWith('raw:')) {
+                const encodedContent = hash.substring(4); 
+                if (encodedContent) {
+                    loadContentAndDisplay(encodedContent, true); // true for raw endpoint mode
+                    return;
+                }
+            }
+            
+            // 2. Check for standard Paste View mode (e.g., #data:base64content)
+            if (hash.startsWith('data:')) {
+                const encodedContent = hash.substring(5);
+                 if (encodedContent) {
+                    showFullUI(); 
+                    loadContentAndDisplay(encodedContent, false); // false for standard UI view
+                    return;
+                }
+            }
+
+            // 3. If no valid data is found, show the input form
+            showFullUI();
+        }
+        
+        // --- Initialization ---
+
+        window.onload = function() {
+            setupTheme();
+            document.getElementById('themeToggle').addEventListener('click', toggleTheme);
+
+            checkUrlHash();
+
+            window.addEventListener('hashchange', checkUrlHash);
+        };
+    </script>
+</body>
+</html>
